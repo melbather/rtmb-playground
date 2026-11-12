@@ -53,6 +53,7 @@ get_params2 <- function(
     beta <- matrix(0, nrow = ncol(X) - 2, ncol = num_species)
     u <- matrix(0, nrow = ncol(Z), ncol = num_fields)
     log_sigma <- rep(log(sigma), num_species)
+    log_sigma_u <- log(1)
 
     log_diag_loadings <- rep(0, num_fields)
     num_free_loadings <- sum(num_species - seq_len(num_fields))
@@ -262,6 +263,109 @@ scr_log_likelihood_multi2 <- function(params, data_list, homogeneous, design, ma
 }
 
 scr_log_likelihood_closure_multi2 <- function(f, d, h, design, m, df) function(p) f(p, d, h, design, m, df)
+
+fit_scr2 <- function(
+  bin_capt, 
+  mask_coords, 
+  mask_df, 
+  traps, 
+  formula, 
+  num_species = 1,
+  num_fields = NULL,
+  detfn = "HN", 
+  sigma_upper_limit = NULL) {
+  # Load functions
+  source("misc functions/avg_trap_dist.R")
+  source("likelihood functions/scr_log_likelihood.R")
+  source("likelihood functions/scr_log_likelihood_multi.R")
+  source("misc functions/mask_cell_area.R")
+
+  data <- list()
+  # Consolidate data
+  if (num_species == 1) {   
+    for (i in 1:length(bin_capt)) { 
+      data[[i]] <- list(
+        binary_capture_history = as.data.frame(bin_capt[[i]]),
+        traps = traps[[i]],
+        mask = mask_coords[[i]]
+      )
+    }
+  } else {
+    for (i in 1:length(bin_capt)) { 
+      data[[i]] <- list()
+      for (j in 1:length(bin_capt[[i]])) {
+        data[[i]][[j]] <- list(
+          binary_capture_history = as.data.frame(bin_capt[[i]][[j]]),
+          traps = traps[[i]],
+          mask = mask_coords[[i]]
+        )
+      }
+    }
+  }
+
+  # Calculate masks dists
+  mask_dists <- list()
+  for (i in 1:length(mask_coords)) {
+    mask_dists[[i]] <- crossdist(mask_coords[[i]][, 1], mask_coords[[i]][, 2],
+                              traps[[i]][, 1], traps[[i]][, 2])
+  }
+
+  # Get starting params and design matrix
+  params_and_design <- get_params2(mask_df, formula, traps, num_species, num_fields, detfn)
+
+  # Fit the model using likelihood function closure and RTMB
+  # TODO get rid of this if/else block and just use one likelihood function
+  if (num_species == 1) {
+    obj_scr <- RTMB::MakeADFun(
+    scr_log_likelihood_closure(
+      scr_log_likelihood, 
+      data, 
+      FALSE, 
+      params_and_design$design_matrix,
+      mask_dists,
+      detfn
+    ), 
+    params_and_design$params, 
+    random = "u")
+  } else {
+    obj_scr <- RTMB::MakeADFun(
+      scr_log_likelihood_closure_multi2(
+        scr_log_likelihood_multi2, 
+        data, 
+        FALSE, 
+        params_and_design$design_matrix,
+        mask_dists,
+        detfn
+      ), 
+    params_and_design$params, 
+    random = "u")
+  }
+
+  if (!is.null(sigma_upper_limit)) {
+    opt_scr <- nlminb(obj_scr$par, obj_scr$fn, obj_scr$gr, 
+      upper = c(Inf, log(sigma_upper_limit), Inf, Inf, Inf, Inf))
+  } else {
+    opt_scr <- nlminb(obj_scr$par, obj_scr$fn, obj_scr$gr)
+  }
+  sdreport <- sdreport(obj_scr)
+
+  # Return model, starting params, design matrix, opt_scr, and sdreport
+  list(
+    fit = obj_scr,
+    start_pars = params_and_design$params,
+    design_matrix = params_and_design$design_matrix,
+    sm = params_and_design$sm,
+    sm2ran = params_and_design$sm2ran,
+    opt_scr = opt_scr,
+    sdreport = sdreport,
+    orig_mask = mask_df,
+    model = formula,
+    capture_hist = bin_capt
+  )
+
+}
+
+
 
 # VERSION 3 (estimate sigma_u and diag loadings) ---------------------------------
 
