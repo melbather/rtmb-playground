@@ -15,7 +15,8 @@ wiggly_surface <- function(mask, cov.pars, beta0, seed) {
 # modify the function above to simulate wiggly surfaces for two species
 wiggly_surface_multi <- function(
   mask, 
-  cov.pars, 
+  cov.pars1,
+  cov.pars2, 
   beta0, 
   beta1, 
   alpha0, 
@@ -31,7 +32,7 @@ wiggly_surface_multi <- function(
       grid = mask, 
       xlims = range(mask$x),
       ylims = range(mask$y), 
-      cov.pars = cov.pars
+      cov.pars = cov.pars1
     )$data
   
   set.seed(seed2)
@@ -41,7 +42,7 @@ wiggly_surface_multi <- function(
       grid = mask, 
       xlims = range(mask$x),
       ylims = range(mask$y), 
-      cov.pars = cov.pars
+      cov.pars = cov.pars2
     )$data
 
   D1 <- exp(beta1 * field1 + beta0)

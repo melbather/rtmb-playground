@@ -7,7 +7,39 @@ library(dplyr)
 library(fields)
 
 # Get model functions to work using the data from sim_multi_species.R
-load("sim data new/multi_species_sim_data.RData")
+load("sim data new/multi_species_sim_data4.RData")
+
+# # take a sample of the animals above (reduce by 50%)
+# # species 1
+# set.seed(42)
+# species1_sample_ind <- sample(
+#   1:species1$total_animals, 
+#   floor(species1$total_animals * 0.5)
+# )
+
+# species1_sample_coords <- species1$animal_coords[species1_sample_ind,]
+
+# random_capture_hist1_sample <- random_capture_hist1[species1_sample_ind,]
+# random_capture_hist1_sample_no_zero <- random_capture_hist1_sample[which(rowSums(random_capture_hist1_sample) != 0),]
+
+# # species 2
+# set.seed(33)
+# species2_sample_ind <- sample(
+#   1:species2$total_animals, 
+#   floor(species2$total_animals * 0.5)
+# )
+
+# species2_sample_coords <- species2$animal_coords[species2_sample_ind,]
+
+# random_capture_hist2_sample <- random_capture_hist2[species2_sample_ind,]
+# random_capture_hist2_sample_no_zero <- random_capture_hist2_sample[which(rowSums(random_capture_hist2_sample) != 0),]
+ 
+# all_sample_animal_coords <- rbind(
+#   as.data.frame(species1_sample_coords) |> 
+#     mutate(species = "Species 1"),
+#   as.data.frame(species2_sample_coords) |> 
+#     mutate(species = "Species 2")
+# )
 
 source("fitting-functions/fitting-functions.R")
 source("fit_scr.R")
@@ -80,8 +112,8 @@ fit_output_multi_fixed1s <- fit_scr(
   num_fields = 2
 )
 
-#save.image("multi_models.RDS")
-load("multi_models.RDS")
+#save.image("multi_models_sample.RDS")
+#load("multi_models.RDS")
 
 # 3.multispecies model with the diagonal elements estimated
 # (using a second version of the fitting function for this)
@@ -103,26 +135,6 @@ all_animal_coords <- rbind(
   data.frame(species2$animal_coords, species = "Species 2")
 )
 
-# plot: each estimated wiggly surface, both estimates species' wiggly surface
-pdf(file = "species 1 plot.pdf", width = 5, height = 5)
-plot_density(fit_species1, mask, list(detectors), title = "Species 1")
-dev.off()
-
-pdf(file = "species 2 plot.pdf", width = 5, height = 5)
-plot_density(fit_species2, mask, list(detectors), title = "Species 2")
-dev.off()
-
-pdf(file = "multi species plot.pdf", width = 5, height = 5)
-plot_density(
-  fit_output_multi_fixed1s, 
-  mask, 
-  list(detectors), 
-  title = "Both species",
-  num_species = 2,
-  num_fields = 2,
-  animal_coords = list(all_animal_coords)
-)
-dev.off()
 
 # estimate sigma_u + diag loading
 fit_output_multi_est_diag_loading <- fit_scr3(
@@ -135,9 +147,35 @@ fit_output_multi_est_diag_loading <- fit_scr3(
   num_fields = 2
 )
 
-#save.image("multi_models.RDS")
+save.image("multi_models4.RDS")
 
-# TODO get output of the above model + send to Ben
+# plot: each estimated wiggly surface, both estimates species' wiggly surface
+plot_density(
+  fit_species1, 
+  mask, 
+  list(detectors), 
+  title = "Species 1",
+  animal_coords =  list(species1$animal_coords))
+
+plot_density(
+  fit_species2, 
+  mask, 
+  list(detectors), 
+  title = "Species 2",
+  animal_coords =  list(species2$animal_coords)
+)
+
+plot_density(
+  fit_output_multi_fixed1s, 
+  mask, 
+  list(detectors), 
+  title = "Both species",
+  num_species = 2,
+  num_fields = 2,
+  animal_coords = list(all_animal_coords)
+)
+
+# compare maps for fixed 1s on diag and not fixed
 
 # Plot % change -------------------------------------------------------
 # plot % change of single species to multi species for each pixel
@@ -263,11 +301,61 @@ all_D_preds <- data.frame(
     species2_diff = ((species2_single - species2_multi)/species2_single) * 100
   ) 
 
-  # scatter plot point for every pixel - like linear line for each prediction
+  # scatter plot point for every pixel
+plot(all_D_preds$species1_single, all_D_preds$species1_multi, pch = 19)
+plot(all_D_preds$species2_single, all_D_preds$species2_multi, pch = 19)
 
-  # compare likelihoods and estimates for all multi models
-  # plots for all models
-  # do smaller number of animals
+# table of estimates for all models
+library(gt)
 
-# compare maps for fixed 1s on diag and not fixed
+# Single species, species 1
+summary(fit_species1$sdreport) |> 
+  as.data.frame() |> 
+  gt(rownames_to_stub = TRUE) |> 
+  tab_header(
+    title = "Species 1",
+    subtitle = "single species"
+  )
+
+# Single species, species 2
+summary(fit_species2$sdreport) |> 
+  as.data.frame() |> 
+  gt(rownames_to_stub = TRUE) |> 
+  tab_header(
+    title = "Species 2",
+    subtitle = "single species"
+  )
+
+# Multispecies, fixed 1s on diag
+summary(fit_output_multi_fixed1s$sdreport) |> 
+  as.data.frame() |> 
+  gt(rownames_to_stub = TRUE) |> 
+  tab_header(
+    title = "Fixed 1s on diagonal of loading, estimated sigma_u",
+    subtitle = "Multispecies"
+  )
+
+# Multispecies, estimated diags
+summary(fit_output_multi_est_diag$sdreport) |> 
+  as.data.frame() |> 
+  gt(rownames_to_stub = TRUE) |> 
+  tab_header(
+    title = "Estimated diagonals on loadings, fixed sigma_u",
+    subtitle = "Multispecies"
+  )
+
+# Multispecies, estimated diags
+summary(fit_output_multi_est_diag_loading$sdreport) |> 
+  as.data.frame() |> 
+  gt(rownames_to_stub = TRUE) |> 
+  tab_header(
+    title = "Estimated diagonals on loadings and estimated sigma_u",
+    subtitle = "Multispecies"
+  )
+
+
+# plots for all models
+
+
+
 # check numbner of betas - change names - output of construct.design
